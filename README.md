@@ -57,7 +57,7 @@
 | **Frontend** | Server-rendered HTML5, Jinja2 Templates, Gentelella v4 CSS/JS |
 | **Database** | SQLite with SQLAlchemy ORM |
 | **Authentication** | PyJWT (`HS256`) & `bcrypt` |
-| **Messaging** | MQTT (Eclipse Mosquitto broker & `paho-mqtt` client) |
+| **Messaging** | MQTT (Eclipse Mosquitto broker, `fastapi-mqtt` on API, `paho-mqtt` on Pi) |
 | **Hardware** | Raspberry Pi, `gpiozero` (`Button` & `PWMOutputDevice`) |
 | **Deployment** | Docker & Docker Compose on AWS EC2, Nginx reverse proxy, Cloudflare HTTPS |
 
@@ -85,8 +85,7 @@ suas-iot-intelligent-alarm/
 │   │   ├── readings.py          # /api/readings endpoints for sensor records
 │   │   └── users.py             # /api/users CRUD + OAuth2 /token and /me endpoints
 │   ├── services/
-│   │   ├── alarm_scheduler.py   # APScheduler job management & alarm trigger
-│   │   └── mqtt_client.py       # FastAPI MQTT client publishing to alarm/trigger
+│   │   └── alarm_scheduler.py   # APScheduler job management & MQTT alarm trigger
 │   ├── auth.py                  # bcrypt hashing & JWT creation/verification
 │   ├── config.py                # Environment settings (SECRET_KEY, token expiry)
 │   ├── database.py              # SQLite engine & SQLAlchemy session dependency

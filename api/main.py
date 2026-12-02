@@ -1,9 +1,14 @@
+from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 
-from fastapi import FastAPI, Request, HTTPException, status, Depends
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fastapi_mqtt import FastMQTT, MQTTConfig
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import api.models
@@ -11,40 +16,36 @@ from api.database import Base, engine
 from api.routes.alarm import router as alarm_router
 from api.routes.pages import router as pages_router
 from api.routes.readings import router as readings_router
-from api.routes.alarm import router as alarm_router
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from fastapi.templating import Jinja2Templates
-from fastapi.encoders import jsonable_encoder
-from contextlib import asynccontextmanager
-from api.services.alarm_scheduler import scheduler, load_alarms
-import paho.mqtt.client as mqtt
-import os
+from api.routes.users import router as users_router
+from api.services.alarm_scheduler import load_alarms, scheduler
 
+MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 
-MQTT_BROKER = "mosquitto"
-MQTT_PORT = 1883
-
-    
-def on_connect(client, userdata, flags, reason_code, properties):
-    print(f"Connected to EC2 MQTT Broker with result code {reason_code}")
-
-
-client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-client.username_pw_set(
-    os.getenv("MQTT_USERNAME"),
-    os.getenv("MQTT_PASSWORD")
+mqtt_config = MQTTConfig(
+    host=MQTT_HOST,
+    port=MQTT_PORT,
+    username=os.getenv("MQTT_USERNAME"),
+    password=os.getenv("MQTT_PASSWORD"),
 )
-client.on_connect = on_connect
-    
+mqtt = FastMQTT(config=mqtt_config)
+
+
+@mqtt.on_connect()
+def connect(client, flags, rc, properties):
+    print(f"Connected to MQTT Broker ({MQTT_HOST}:{MQTT_PORT}) with result code {rc}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        await mqtt.mqtt_startup()
+    except Exception as exc:
+        print(f"MQTT connection warning: {exc}")
 
-    client.connect(MQTT_BROKER, MQTT_PORT, 60)
-    client.loop_start()
+    app.state.mqtt_client = mqtt
 
-    app.state.mqtt_client = client
-
-    load_alarms(client)
+    load_alarms(mqtt)
     scheduler.start()
 
     print("Scheduler started")
@@ -52,13 +53,12 @@ async def lifespan(app: FastAPI):
     yield
 
     scheduler.shutdown(wait=False)
-    stop_mqtt()
+    if mqtt.client.is_connected:
+        await mqtt.mqtt_shutdown()
 
 
-    client.loop_stop()
-    client.disconnect()
-
-templates = Jinja2Templates(directory="../frontend/templates")
+FRONTEND_DIR = Path("frontend") if Path("frontend").exists() else Path("../frontend")
+templates = Jinja2Templates(directory=str(FRONTEND_DIR / "templates"))
 
 Base.metadata.create_all(bind=engine)
 

@@ -1,6 +1,6 @@
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.date import DateTrigger
 from sqlalchemy.orm import Session
 
@@ -8,19 +8,16 @@ from api.database import SessionLocal
 from api.models import Alarm
 
 
-# Initialise scheduler
-scheduler = BackgroundScheduler(timezone="Europe/Dublin")
+# Initialise async scheduler on FastAPI's event loop
+scheduler = AsyncIOScheduler(timezone="Europe/Dublin")
 
 
 # Trigger alarm
-def trigger_alarm(alarm_id: int, client):
-
+async def trigger_alarm(alarm_id: int, mqtt):
     db: Session = SessionLocal()
 
     try:
-        alarm = db.query(Alarm).filter(
-            Alarm.id == alarm_id
-        ).first()
+        alarm = db.query(Alarm).filter(Alarm.id == alarm_id).first()
 
         if alarm is None or not alarm.enabled:
             return
@@ -34,12 +31,11 @@ def trigger_alarm(alarm_id: int, client):
 
     print(f"Alarm {alarm_id} triggered!")
 
-    client.publish("alarm/trigger", "on")
+    mqtt.publish("alarm/trigger", "on")
 
 
 # Schedule alarm
-def schedule_alarm(alarm: Alarm, client):
-
+def schedule_alarm(alarm: Alarm, mqtt):
     job_id = str(alarm.id)
 
     remove_alarm(alarm.id)
@@ -61,9 +57,9 @@ def schedule_alarm(alarm: Alarm, client):
     scheduler.add_job(
         trigger_alarm,
         trigger=DateTrigger(run_date=alarm_time),
-        args=[alarm.id, client],
+        args=[alarm.id, mqtt],
         id=job_id,
-        replace_existing=True
+        replace_existing=True,
     )
 
     print(f"Alarm {alarm.id} scheduled for {alarm_time}")
@@ -71,7 +67,6 @@ def schedule_alarm(alarm: Alarm, client):
 
 # Remove alarm
 def remove_alarm(alarm_id: int):
-
     job_id = str(alarm_id)
 
     if scheduler.get_job(job_id):
@@ -79,17 +74,14 @@ def remove_alarm(alarm_id: int):
 
 
 # Load existing alarms
-def load_alarms(client):
-
+def load_alarms(mqtt):
     db: Session = SessionLocal()
 
     try:
-        alarms = db.query(Alarm).filter(
-            Alarm.enabled == True
-        ).all()
+        alarms = db.query(Alarm).filter(Alarm.enabled == True).all()
 
         for alarm in alarms:
-            schedule_alarm(alarm, client)
+            schedule_alarm(alarm, mqtt)
 
     finally:
         db.close()
