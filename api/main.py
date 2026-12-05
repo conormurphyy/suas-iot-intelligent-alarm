@@ -12,6 +12,7 @@ from fastapi_mqtt import FastMQTT, MQTTConfig
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import api.models
+
 from api.database import Base, engine
 from api.routes.alarm import router as alarm_router
 from api.routes.pages import router as pages_router
@@ -60,32 +61,63 @@ async def lifespan(app: FastAPI):
 FRONTEND_DIR = Path("frontend") if Path("frontend").exists() else Path("../frontend")
 templates = Jinja2Templates(directory=str(FRONTEND_DIR / "templates"))
 
+# Database
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="Suas IoT Intelligent Alarm API", lifespan=lifespan)
 
-app.mount("/media", StaticFiles(directory=str(FRONTEND_DIR / "media")), name="media")
-app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR / "static")), name="static")
-app.mount("/templates", StaticFiles(directory=str(FRONTEND_DIR / "templates")), name="templates")
+# FastAPI application
+app = FastAPI(
+    title="Suas IoT Intelligent Alarm API",
+    lifespan=lifespan
+)
 
+
+# Static files
+app.mount(
+    "/media",
+    StaticFiles(directory=str(FRONTEND_DIR / "media")),
+    name="media"
+)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=str(FRONTEND_DIR / "static")),
+    name="static"
+)
+
+app.mount(
+    "/templates",
+    StaticFiles(directory=str(FRONTEND_DIR / "templates")),
+    name="templates"
+)
+
+
+# Routers
 app.include_router(pages_router)
 app.include_router(users_router)
 app.include_router(readings_router)
 app.include_router(alarm_router)
 
 
+# Exception handler
 @app.exception_handler(StarletteHTTPException)
-def general_http_exception_handler(request: Request, exception: StarletteHTTPException):
+def general_http_exception_handler(
+    request: Request,
+    exception: StarletteHTTPException
+):
+
     message = (
         exception.detail
         if exception.detail
         else "An error occurred. Please check your request and try again"
     )
+
     if request.url.path.startswith("/api"):
         return JSONResponse(
             status_code=exception.status_code,
-            content={"detail": message},
+            content={"detail": message}
         )
+
     return templates.TemplateResponse(
         request,
         "pages/error.html",
@@ -95,12 +127,4 @@ def general_http_exception_handler(request: Request, exception: StarletteHTTPExc
             "message": exception.detail,
         },
         status_code=exception.status_code,
-    )
-
-
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exception: RequestValidationError):
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content=jsonable_encoder({"detail": exception.errors()}),
     )

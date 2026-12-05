@@ -2,6 +2,11 @@ import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, EmailStr
 
+# Authentication schema
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
 # User schema
 class UserBase(BaseModel):
     username: str = Field(min_length=3, max_length=20)

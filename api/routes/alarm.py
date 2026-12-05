@@ -36,11 +36,13 @@ def create_alarm(alarm: AlarmCreate, request: Request, db: Annotated[Session, De
         enabled=alarm.enabled,
         sound_file=alarm.sound_file,
     )
+
     db.add(new_alarm)
     db.commit()
     db.refresh(new_alarm)
 
     schedule_alarm(new_alarm, request.app.state.mqtt_client)
+
     return new_alarm
 
 
