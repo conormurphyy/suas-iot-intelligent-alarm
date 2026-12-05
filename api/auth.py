@@ -1,40 +1,56 @@
 from datetime import UTC, datetime, timedelta
-from http.client import HTTPException
-import select
 from typing import Annotated
-from fastapi import Depends
+
 import jwt
+from fastapi import Cookie, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from api import models
 from pwdlib import PasswordHash
-from config import settings
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api import models
+from api.config import settings
+from api.database import get_db
 
 password_hash = PasswordHash.recommended()
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/user/token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/users/token", auto_error=False)
+
 
 def hash_password(password: str) -> str:
     return password_hash.hash(password)
 
+
 def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
+
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
-    """Create a JWT access token"""
+    """Create a JWT access token."""
     to_encode = data.copy()
 
     if expires_delta:
         expire = datetime.now(UTC) + expires_delta
     else:
-        expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expires_minutes)
+        expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
     to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, settings.secret_key.get_secret_value(), algorithm=settings.algorithm)
+    encoded_jwt = jwt.encode(
+        to_encode,
+        settings.secret_key.get_secret_value(),
+        algorithm=settings.algorithm,
+    )
     return encoded_jwt
 
+
 def verify_access_token(token: str) -> str | None:
-    """Verify a JWT access token and return the user_id if valid"""
+    """Verify a JWT access token and return the user_id if valid."""
     try:
-        payload = jwt.decode(token, settings.secret_key.get_secret_value(), algorithm = settings.algorithm, options={"require": ["exp","sub"]})
+        payload = jwt.decode(
+            token,
+            settings.secret_key.get_secret_value(),
+            algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub"]},
+        )
     except jwt.InvalidTokenError:
         return None
     else:
@@ -53,12 +69,12 @@ async def get_current_user(
         )
     try:
         user_id_int = int(user_id)
-    except(TypeError, ValueError):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authentication credentials",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     result = await db.execute(select(models.User).where(models.User.id == user_id_int))
     user = result.scalars().first()
     if not user:
@@ -68,5 +84,6 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
 
 CurrentUser = Annotated[models.User, Depends(get_current_user)]
