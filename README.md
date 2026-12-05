@@ -27,7 +27,7 @@
                                            +----------------------------------------+
                                            |  Raspberry Pi                          |
                                            |  - hardware/main.py (paho-mqtt)        |
-                                           |  - NO Pressure Mat Switch (GPIO 17)    |
+                                           |  - NO Pressure Mat Switch (GPIO 26)    |
                                            |  - PWM Buzzer (GPIO 18)                |
                                            +----------------------------------------+
 ```
@@ -68,8 +68,8 @@
 | Component | Description / Pin |
 | :--- | :--- |
 | **Raspberry Pi** | Runs the standalone MQTT + GPIO client (`hardware/main.py`) |
-| **Normally Open (NO) Pressure Mat** | Connected to **GPIO 17** (`pull_up=True`) to detect whether the user is in bed |
-| **Piezo Buzzer** | Connected to **GPIO 18** (`PWMOutputDevice`, 500 Hz) to sound the alarm |
+| **Normally Open (NO) Pressure Mat** | Connected to **GPIO 26** (`pull_up=True`) to detect whether the user is in bed |
+| **Piezo Buzzer** | Connected to **GPIO 18** (`PWMOutputDevice`, 2000 Hz) to sound the alarm |
 | **Touchscreen / Display** *(optional)* | Local access to the web dashboard |
 
 ---
