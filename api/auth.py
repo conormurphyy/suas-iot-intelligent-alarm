@@ -57,10 +57,12 @@ def verify_access_token(token: str) -> str | None:
         return payload.get("sub")
 
 async def get_current_user(
-        token: Annotated[str, Depends(oauth2_scheme)],
-        db: Annotated[Session, Depends(get_db)]
-)-> models.User:
-    user_id = verify_access_token(token)
+    db: Annotated[AsyncSession, Depends(get_db)],
+    token: Annotated[str | None, Depends(oauth2_scheme)] = None,
+    access_token: Annotated[str | None, Cookie()] = None,
+) -> models.User:
+    raw_token = token or access_token
+    user_id = verify_access_token(raw_token) if raw_token else None
     if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
