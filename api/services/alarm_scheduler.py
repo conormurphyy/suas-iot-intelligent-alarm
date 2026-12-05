@@ -2,40 +2,36 @@ from datetime import UTC, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.date import DateTrigger
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from api.database import SessionLocal
 from api.models import Alarm
+from api.services.mqtt_client import publish_alarm
 
 
-# Initialise async scheduler on FastAPI's event loop
+# Initialise scheduler
 scheduler = AsyncIOScheduler(timezone="Europe/Dublin")
 
 
 # Trigger alarm
-async def trigger_alarm(alarm_id: int, mqtt):
-    db: Session = SessionLocal()
-
-    try:
-        alarm = db.query(Alarm).filter(Alarm.id == alarm_id).first()
+async def trigger_alarm(alarm_id: int):
+    async with SessionLocal() as db:
+        result = await db.execute(select(Alarm).where(Alarm.id == alarm_id))
+        alarm = result.scalars().first()
 
         if alarm is None or not alarm.enabled:
             return
 
         # Disable one-shot alarm
         alarm.enabled = False
-        db.commit()
-
-    finally:
-        db.close()
+        await db.commit()
 
     print(f"Alarm {alarm_id} triggered!")
-
-    mqtt.publish("alarm/trigger", "on")
+    publish_alarm()
 
 
 # Schedule alarm
-def schedule_alarm(alarm: Alarm, mqtt):
+def schedule_alarm(alarm: Alarm):
     job_id = str(alarm.id)
 
     remove_alarm(alarm.id)
@@ -74,16 +70,12 @@ def remove_alarm(alarm_id: int):
 
 
 # Load existing alarms
-def load_alarms(mqtt):
-    db: Session = SessionLocal()
-
-    try:
-        alarms = db.query(Alarm).filter(Alarm.enabled == True).all()
+async def load_alarms():
+    async with SessionLocal() as db:
+        result = await db.execute(select(Alarm).where(Alarm.enabled == True))
+        alarms = result.scalars().all()
 
         for alarm in alarms:
             schedule_alarm(alarm, mqtt)
-
-    finally:
-        db.close()
 
     print("Existing alarms loaded")

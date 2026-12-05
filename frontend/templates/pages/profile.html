@@ -57,11 +57,18 @@
                 <span class="status status-green">Active account</span>
             </div>
         </div>
-        <div style="border-top:1px solid var(--border-color-light);padding:8px 18px">
-            <div class="toggle-row">
-                <div>
-                    <div class="label">Member since</div>
-                    <div class="desc">{{ user.date_timestamp.strftime('%d %b %Y') if user is defined and user and user.date_timestamp else '—' }}</div>
+        <div class="card-body">
+            <form id="profile-form" action="/profile" method="post">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="username">Username <span class="required">*</span></label>
+                        <input type="text" id="username" name="username" class="form-control" value="{{ user_name }}" minlength="3" maxlength="20" required>
+                        <div class="form-help">3–20 characters.</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="email">Email <span class="required">*</span></label>
+                        <input type="email" id="email" name="email" class="form-control" value="{{ user_email }}" maxlength="300" required>
+                    </div>
                 </div>
             </div>
             <div class="toggle-row">
@@ -71,15 +78,22 @@
                 </div>
             </div>
         </div>
-    </div>
-
-    <!-- Right stack: Personal info + Change password -->
-    <div style="display:grid;gap:16px">
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <div class="card-title">Personal information</div>
-                    <div class="card-subtitle">Update your username and email address.</div>
+        <div class="card-body">
+            <form action="/profile/password" method="post">
+                <div class="form-group">
+                    <label class="form-label" for="current_password">Current password</label>
+                    <input type="password" id="current_password" name="current_password" class="form-control" required autocomplete="current-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new_password">New password</label>
+                    <input type="password" id="new_password" name="new_password" class="form-control" minlength="8" maxlength="72" required autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="confirm_password">Confirm new password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" class="form-control" minlength="8" maxlength="72" required autocomplete="new-password">
+                </div>
+                <div class="form-actions right">
+                    <button type="submit" class="btn btn-primary">Update password</button>
                 </div>
             </div>
             <div class="card-body">

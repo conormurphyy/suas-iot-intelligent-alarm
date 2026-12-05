@@ -13,7 +13,7 @@ class UserBase(BaseModel):
     email: EmailStr = Field(max_length=300)
 
 class UserCreate(UserBase):
-    password: str = Field(min_length=6, max_length=100)
+    password: str = Field(min_length=8, max_length=100)
     image_file: str | None = None
 
 class UserUpdate(BaseModel):
@@ -22,18 +22,16 @@ class UserUpdate(BaseModel):
     password: str | None = Field(default = None, min_length=6, max_length=100)
     image_file: str | None = None
 
-class UserResponse(UserBase):
+class UserPublic(BaseModel):
     model_config =ConfigDict(from_attributes=True)
-
     id: int
+    username: str
     date_timestamp: datetime.datetime
     image_file: str | None = None
     image_path: str
 
-
-class Token(BaseModel):
-    access_token: str
-    token_type: str
+class UserPrivate(UserPublic):
+    email: EmailStr = Field(max_length=300)
 
 
 # Alarm Schema
@@ -41,7 +39,6 @@ class AlarmBase(BaseModel):
     alarm_time: datetime.datetime
     enabled: bool = True
     sound_file: str = Field(default="default_alarm.mp3", max_length=200)
-
 
 class AlarmCreate(AlarmBase):
     user_id: int | None = None
@@ -57,7 +54,7 @@ class AlarmResponse(AlarmBase):
     id: int
     user_id: int
     date_timestamp: datetime.datetime
-    author: UserResponse | None = None
+    author: UserPublic | None = None
 
 # Pressure Mat Reading schema
 class PressureMatReadingBase(BaseModel):
@@ -77,4 +74,8 @@ class PressureMatReadingResponse(PressureMatReadingBase):
     id: int
     user_id: int
     date_timestamp: datetime.datetime
-    author: UserResponse
+    author: UserPublic | None = None
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str

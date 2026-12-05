@@ -1,7 +1,7 @@
 from gpiozero import Button
 import time
 
-PRESSURE_MAT_PIN = 17
+PRESSURE_MAT_PIN = 26
 
 button = Button(PRESSURE_MAT_PIN, pull_up=True)
 
