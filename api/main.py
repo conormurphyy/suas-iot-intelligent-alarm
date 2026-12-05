@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     start_mqtt()
-    load_alarms()
+    await load_alarms()
     scheduler.start()
 
     print("Scheduler started")
@@ -39,8 +39,6 @@ async def lifespan(app: FastAPI):
 
 
 templates = Jinja2Templates(directory="../frontend/templates")
-
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Suas IoT Intelligent Alarm API", lifespan=lifespan)
 
@@ -66,7 +64,7 @@ async def general_http_exception_handler(request:Request, exception: StarletteHT
         )
     return templates.TemplateResponse(
         request,
-        "error.html",
+        "pages/error.html",
         {
             "status_code" : exception.status_code,
             "title" : exception.status_code,
@@ -81,7 +79,7 @@ async def validation_exception_handler(request:Request, exception:RequestValidat
         return await request_validation_exception_handler(request, exception)
     return templates.TemplateResponse(
         request,
-        "error.html",
+        "pages/error.html",
         {
             "status_code" : status.HTTP_422_UNPROCESSABLE_CONTENT,
             "title" : status.HTTP_422_UNPROCESSABLE_CONTENT,
