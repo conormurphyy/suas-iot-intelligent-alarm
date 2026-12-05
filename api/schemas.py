@@ -33,10 +33,10 @@ class UserPrivate(UserPublic):
 class AlarmBase(BaseModel):
     alarm_time: datetime.datetime
     enabled: bool = True
-    sound_file: str = Field(default="default_sound.mp3", max_length=200)
+    sound_file: str = Field(default="default_alarm.mp3", max_length=200)
 
 class AlarmCreate(AlarmBase):
-    user_id: int
+    user_id: int | None = None
 
 class AlarmUpdate(BaseModel):
     alarm_time: datetime.datetime | None = None

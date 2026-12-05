@@ -12,7 +12,7 @@ from api.database import get_db
 from api.schemas import (PressureMatReadingCreate,PressureMatReadingResponse,PressureMatReadingUpdate,
 )
 
-from auth import CurrentUser
+from api.auth import CurrentUser
 
 router = APIRouter(prefix="/api/readings", tags=["Readings"])
 
