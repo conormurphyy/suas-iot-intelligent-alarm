@@ -5,7 +5,7 @@ import paho.mqtt.client as mqtt
 from gpiozero import Button, PWMOutputDevice
 
 # Configuration
-EC2_MQTT_BROKER = os.getenv("MQTT_HOST", "34.253.194.201")
+EC2_MQTT_BROKER = os.getenv("MQTT_HOST", "54.194.235.236")
 MQTT_USERNAME = os.getenv("MQTT_USERNAME")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
 PRESSURE_MAT_PIN = 26

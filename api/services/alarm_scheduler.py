@@ -74,7 +74,7 @@ def schedule_alarm(alarm: Alarm):
 
 # Remove alarm
 def remove_alarm(alarm_id: int):
-    job_id = str(alarm.id)
+    job_id = str(alarm_id)
 
     if scheduler.get_job(job_id):
         scheduler.remove_job(job_id)
