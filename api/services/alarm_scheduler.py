@@ -1,48 +1,37 @@
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
-from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.date import DateTrigger
-
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 from api.database import SessionLocal
 from api.models import Alarm
+from api.services.mqtt_client import publish_alarm
 
 
 # Initialise scheduler
-scheduler = BackgroundScheduler(timezone="Europe/Dublin")
+scheduler = AsyncIOScheduler(timezone="Europe/Dublin")
 
 
 # Trigger alarm
-def trigger_alarm(alarm_id: int):
-
-    db: Session = SessionLocal()
-
-    try:
-        alarm = db.query(Alarm).filter(
-            Alarm.id == alarm_id
-        ).first()
+async def trigger_alarm(alarm_id: int):
+    async with SessionLocal() as db:
+        result = await db.execute(select(Alarm).where(Alarm.id == alarm_id))
+        alarm = result.scalars().first()
 
         if alarm is None or not alarm.enabled:
             return
 
         # Disable one-shot alarm
         alarm.enabled = False
-        db.commit()
-
-    finally:
-        db.close()
+        await db.commit()
 
     print(f"Alarm {alarm_id} triggered!")
-
-    from api.services.mqtt_client import publish_alarm
-
     publish_alarm()
 
 
 # Schedule alarm
 def schedule_alarm(alarm: Alarm):
-
     job_id = str(alarm.id)
 
     remove_alarm(alarm.id)
@@ -66,7 +55,7 @@ def schedule_alarm(alarm: Alarm):
         trigger=DateTrigger(run_date=alarm_time),
         args=[alarm.id],
         id=job_id,
-        replace_existing=True
+        replace_existing=True,
     )
 
     print(f"Alarm {alarm.id} scheduled for {alarm_time}")
@@ -74,7 +63,6 @@ def schedule_alarm(alarm: Alarm):
 
 # Remove alarm
 def remove_alarm(alarm_id: int):
-
     job_id = str(alarm_id)
 
     if scheduler.get_job(job_id):
@@ -82,19 +70,12 @@ def remove_alarm(alarm_id: int):
 
 
 # Load existing alarms
-def load_alarms():
-
-    db: Session = SessionLocal()
-
-    try:
-        alarms = db.query(Alarm).filter(
-            Alarm.enabled == True
-        ).all()
+async def load_alarms():
+    async with SessionLocal() as db:
+        result = await db.execute(select(Alarm).where(Alarm.enabled == True))
+        alarms = result.scalars().all()
 
         for alarm in alarms:
             schedule_alarm(alarm)
-
-    finally:
-        db.close()
 
     print("Existing alarms loaded")

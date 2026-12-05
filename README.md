@@ -41,7 +41,7 @@
 
 ## Features
 
-- **User Authentication & Profiles:** Registration, login, logout, profile updates, and password changes secured with `bcrypt` password hashing and `PyJWT` tokens (`HttpOnly` cookies + OAuth2 `/api/users/token` endpoint).
+- **User Authentication & Profiles:** Registration, login, logout, profile updates, and password changes secured with `pwdlib` (Argon2) password hashing and `PyJWT` tokens (`HttpOnly` cookies + OAuth2 `/api/users/token` endpoint).
 - **Alarm Management Dashboard:** Overview dashboard with live clock, active alarm counts, next scheduled alarm card, and full CRUD alarm scheduling UI.
 - **Cloud-to-Edge MQTT Messaging:** Authenticated Eclipse Mosquitto broker decoupling the AWS cloud backend from the local Raspberry Pi hardware.
 - **Physical Pressure-Mat Enforcement:** `gpiozero` hardware loop monitoring bed occupancy in real time.
@@ -55,8 +55,8 @@
 | :--- | :--- |
 | **Backend** | Python 3.14, FastAPI, Uvicorn, APScheduler, Pydantic Settings |
 | **Frontend** | Server-rendered HTML5, Jinja2 Templates, Gentelella v4 CSS/JS |
-| **Database** | SQLite with SQLAlchemy ORM |
-| **Authentication** | PyJWT (`HS256`) & `bcrypt` |
+| **Database** | SQLite (`aiosqlite`) with SQLAlchemy Async ORM |
+| **Authentication** | PyJWT (`HS256`) & `pwdlib` (Argon2) |
 | **Messaging** | MQTT (Eclipse Mosquitto broker & `paho-mqtt` client) |
 | **Hardware** | Raspberry Pi, `gpiozero` (`Button` & `PWMOutputDevice`) |
 | **Deployment** | Docker & Docker Compose on AWS EC2, Nginx reverse proxy, Cloudflare HTTPS |
@@ -87,7 +87,7 @@ suas-iot-intelligent-alarm/
 │   ├── services/
 │   │   ├── alarm_scheduler.py   # APScheduler job management & alarm trigger
 │   │   └── mqtt_client.py       # FastAPI MQTT client publishing to alarm/trigger
-│   ├── auth.py                  # bcrypt hashing & JWT creation/verification
+│   ├── auth.py                  # pwdlib Argon2 hashing & JWT creation/verification
 │   ├── config.py                # Environment settings (SECRET_KEY, token expiry)
 │   ├── database.py              # SQLite engine & SQLAlchemy session dependency
 │   ├── main.py                  # FastAPI entry point, static mounts & lifespan

@@ -164,6 +164,10 @@ form.addEventListener("submit", async (e) => {
         }),
     });
 
+    if (response.status === 401) {
+        window.location.href = "/login";
+        return;
+    }
     if (response.ok) {
         window.location.reload();
     } else {
