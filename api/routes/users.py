@@ -9,10 +9,10 @@ from sqlalchemy.orm import Session
 from api import models
 from api.database import get_db
 from api.schemas import Token, UserCreate, UserPublic, UserPrivate, UserUpdate
-
+from auth import create_access_token, CurrentUser
 from datetime import timedelta
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from auth import create_access_toke, create_access_token, hash_password, oauth2_scheme, verify_password, verify_access_token
+from auth import hash_password, verify_password, verify_access_token
 from config import settings
 router = APIRouter(prefix="/api/users", tags=["Users"])
 
@@ -60,6 +60,10 @@ async def login_for_access_token(form_data: Annotated[OAuth2PasswordRequestForm,
     access_token = create_access_token(data={"sub": str(user.id)}, expires_delta=access_token_expires)
 
     return Token(access_token=access_token, token_type="bearer")
+
+@router.get("/me", response_model=UserPrivate)
+async def get_current_user(current_user: CurrentUser):
+    return current_user
 
 # Get User by ID
 @router.get("/{user_id}", response_model=UserPublic)
@@ -115,9 +119,13 @@ def update_user(user_id: int, user_update: UserUpdate, db: Annotated[Session, De
 
 # Update User Partial
 @router.patch("/{user_id}", response_model=UserPrivate)
-def update_user_partial(user_id: int, user: UserUpdate, db: Annotated[Session, Depends(get_db)]):
+def update_user_partial(current_user: CurrentUser, user_id: int, user: UserUpdate, db: Annotated[Session, Depends(get_db)]):
+    if user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to update this user")
+    
     result = db.execute(select(models.User).where(models.User.id == user_id))
     existing_user = result.scalars().first()
+
     if existing_user:
         if user.username is not None:
             existing_user.username = user.username
@@ -135,11 +143,15 @@ def update_user_partial(user_id: int, user: UserUpdate, db: Annotated[Session, D
 
 # Delete User
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
+def delete_user(current_user: CurrentUser, user_id: int, db: Annotated[Session, Depends(get_db)]):
+    if user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this user")
+
     result = db.execute(select(models.User).where(models.User.id == user_id))
-    existing_user = result.scalars().first()
-    if existing_user:
-        db.delete(existing_user)
-        db.commit()
-        return
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with id {user_id} not found")
+    user = result.scalars().first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with id {user_id} not found")
+    db.delete(user)
+    db.commit()
+    return
+    

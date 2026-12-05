@@ -9,11 +9,10 @@ from sqlalchemy.orm import selectinload
 
 from api import models
 from api.database import get_db
-from api.schemas import (
-    PressureMatReadingCreate,
-    PressureMatReadingResponse,
-    PressureMatReadingUpdate,
+from api.schemas import (PressureMatReadingCreate,PressureMatReadingResponse,PressureMatReadingUpdate,
 )
+
+from auth import CurrentUser
 
 router = APIRouter(prefix="/api/readings", tags=["Readings"])
 
@@ -22,6 +21,7 @@ router = APIRouter(prefix="/api/readings", tags=["Readings"])
 async def update_reading_full(
     reading_id: int,
     reading_data: PressureMatReadingCreate,
+    current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(
@@ -33,15 +33,10 @@ async def update_reading_full(
     if not reading:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reading not found")
 
-    if reading_data.user_id != reading.user_id:
-        result = await db.execute(select(models.User).where(models.User.id == reading_data.user_id))
-        user = result.scalars().first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
+    if reading.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to update this reading")
     reading.pressure_detected = reading_data.pressure_detected
     reading.event_type = reading_data.event_type
-    reading.user_id = reading_data.user_id
 
     await db.commit()
     await db.refresh(reading, attribute_names=["author"])
@@ -52,6 +47,7 @@ async def update_reading_full(
 async def update_reading_partial(
     reading_id: int,
     reading_data: PressureMatReadingUpdate,
+    current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(
@@ -64,6 +60,10 @@ async def update_reading_partial(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reading not found")
 
     update_data = reading_data.model_dump(exclude_unset=True)
+
+    if reading.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to update this reading")
+    
     for field, value in update_data.items():
         setattr(reading, field, value)
 
@@ -75,6 +75,7 @@ async def update_reading_partial(
 @router.delete("/{reading_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_reading(
     reading_id: int,
+    current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     result = await db.execute(
@@ -83,6 +84,9 @@ async def delete_reading(
     reading = result.scalars().first()
     if not reading:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reading not found")
+
+    if reading.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this reading")
 
     await db.delete(reading)
     await db.commit()
@@ -136,19 +140,11 @@ async def get_user_readings(
 
 
 @router.post("/", response_model=PressureMatReadingResponse, status_code=status.HTTP_201_CREATED)
-async def create_reading(
-    reading: PressureMatReadingCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(models.User).where(models.User.id == reading.user_id))
-    user = result.scalars().first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
+async def create_reading(reading: PressureMatReadingCreate,current_user: CurrentUser,db: Annotated[AsyncSession, Depends(get_db)],):
     new_reading = models.PressureMatReading(
         pressure_detected=reading.pressure_detected,
         event_type=reading.event_type,
-        user_id=reading.user_id,
+        user_id=current_user.id,
     )
     db.add(new_reading)
     await db.commit()

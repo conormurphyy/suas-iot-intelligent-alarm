@@ -57,7 +57,7 @@ class PressureMatReadingBase(BaseModel):
     event_type: str = Field(max_length=50)
 
 class PressureMatReadingCreate(PressureMatReadingBase):
-    user_id: int
+    pass
 
 class PressureMatReadingUpdate(BaseModel):
     pressure_detected: bool | None = None

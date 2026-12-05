@@ -24,8 +24,6 @@ from api.services.mqtt_client import start_mqtt, stop_mqtt
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    yield
-
     start_mqtt()
     load_alarms()
     scheduler.start()
