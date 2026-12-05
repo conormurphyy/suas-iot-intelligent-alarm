@@ -59,18 +59,42 @@ async def lifespan(app: FastAPI):
 
 templates = Jinja2Templates(directory="../frontend/templates")
 
-app = FastAPI(title="Suas IoT Intelligent Alarm API", lifespan=lifespan)
 
-app.mount("/media", StaticFiles(directory=str(FRONTEND_DIR / "media")), name="media")
-app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR / "static")), name="static")
-app.mount("/templates", StaticFiles(directory=str(FRONTEND_DIR / "templates")), name="templates")
+# FastAPI application
+app = FastAPI(
+    title="Suas IoT Intelligent Alarm API",
+    lifespan=lifespan
+)
 
+
+# Static files
+app.mount(
+    "/media",
+    StaticFiles(directory=str(FRONTEND_DIR / "media")),
+    name="media"
+)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=str(FRONTEND_DIR / "static")),
+    name="static"
+)
+
+app.mount(
+    "/templates",
+    StaticFiles(directory=str(FRONTEND_DIR / "templates")),
+    name="templates"
+)
+
+
+# Routers
 app.include_router(pages_router)
 app.include_router(users_router)
 app.include_router(readings_router)
 app.include_router(alarm_router)
 
 
+# Exception handler
 @app.exception_handler(StarletteHTTPException)
 async def general_http_exception_handler(request:Request, exception: StarletteHTTPException):
     
@@ -81,6 +105,7 @@ async def general_http_exception_handler(request:Request, exception: StarletteHT
             if exception.detail
             else "An error occurred. Please check your request and try again"
         )
+
     return templates.TemplateResponse(
         request,
         "pages/error.html",
