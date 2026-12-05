@@ -75,7 +75,3 @@ class PressureMatReadingResponse(PressureMatReadingBase):
     user_id: int
     date_timestamp: datetime.datetime
     author: UserPublic | None = None
-
-class Token(BaseModel):
-    access_token: str
-    token_type: str

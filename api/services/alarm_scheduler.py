@@ -1,13 +1,24 @@
+import os
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.date import DateTrigger
+from fastapi_mqtt import FastMQTT, MQTTConfig
 from sqlalchemy import select
 
 from api.database import SessionLocal
 from api.models import Alarm
-from api.services.mqtt_client import publish_alarm
 
+MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+
+mqtt_config = MQTTConfig(
+    host=MQTT_HOST,
+    port=MQTT_PORT,
+    username=os.getenv("MQTT_USERNAME"),
+    password=os.getenv("MQTT_PASSWORD"),
+)
+mqtt = FastMQTT(config=mqtt_config)
 
 # Initialise scheduler
 scheduler = AsyncIOScheduler(timezone="Europe/Dublin")
@@ -27,7 +38,7 @@ async def trigger_alarm(alarm_id: int):
         await db.commit()
 
     print(f"Alarm {alarm_id} triggered!")
-    publish_alarm()
+    mqtt.publish("alarm/trigger", "on")
 
 
 # Schedule alarm
@@ -53,7 +64,7 @@ def schedule_alarm(alarm: Alarm):
     scheduler.add_job(
         trigger_alarm,
         trigger=DateTrigger(run_date=alarm_time),
-        args=[alarm.id, mqtt],
+        args=[alarm.id],
         id=job_id,
         replace_existing=True,
     )
@@ -63,7 +74,7 @@ def schedule_alarm(alarm: Alarm):
 
 # Remove alarm
 def remove_alarm(alarm_id: int):
-    job_id = str(alarm_id)
+    job_id = str(alarm.id)
 
     if scheduler.get_job(job_id):
         scheduler.remove_job(job_id)
@@ -76,6 +87,6 @@ async def load_alarms():
         alarms = result.scalars().all()
 
         for alarm in alarms:
-            schedule_alarm(alarm, mqtt)
+            schedule_alarm(alarm)
 
     print("Existing alarms loaded")
