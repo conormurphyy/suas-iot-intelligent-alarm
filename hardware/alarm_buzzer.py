@@ -2,7 +2,7 @@ from gpiozero import PWMOutputDevice
 import time
 
 BUZZER_PIN = 18
-buzzer = PWMOutputDevice(BUZZER_PIN, frequency=500)
+buzzer = PWMOutputDevice(BUZZER_PIN, frequency=2000)
 
 def play_alarm():
     buzzer.value = 0.5

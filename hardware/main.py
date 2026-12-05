@@ -8,9 +8,9 @@ from gpiozero import Button, PWMOutputDevice
 EC2_MQTT_BROKER = os.getenv("MQTT_HOST", "34.253.194.201")
 MQTT_USERNAME = os.getenv("MQTT_USERNAME")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
-PRESSURE_MAT_PIN = 17
+PRESSURE_MAT_PIN = 26
 BUZZER_PIN = 18
-BUZZER_FREQ = 500
+BUZZER_FREQ = 2000
 
 alarm_active = False
 

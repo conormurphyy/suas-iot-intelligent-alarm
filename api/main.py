@@ -1,69 +1,49 @@
-
-from pathlib import Path
-import os
-
-import paho.mqtt.client as mqtt
-
 from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, status
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import JSONResponse
-
+from fastapi_mqtt import FastMQTT, MQTTConfig
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-import api.models
-
+import api.models 
 from api.database import Base, engine
 from api.routes.alarm import router as alarm_router
 from api.routes.pages import router as pages_router
 from api.routes.readings import router as readings_router
 from api.routes.users import router as users_router
+from api.services.alarm_scheduler import load_alarms, scheduler
 
-from api.services.alarm_scheduler import scheduler, load_alarms
+MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 
-
-# Frontend directories
-FRONTEND_DIR = Path("/frontend")
-
-# MQTT configuration
-MQTT_BROKER = "mosquitto"
-MQTT_PORT = 1883
-
-
-# MQTT client
-client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-
-client.username_pw_set(
-    os.getenv("MQTT_USERNAME"),
-    os.getenv("MQTT_PASSWORD")
+mqtt_config = MQTTConfig(
+    host=MQTT_HOST,
+    port=MQTT_PORT,
+    username=os.getenv("MQTT_USERNAME"),
+    password=os.getenv("MQTT_PASSWORD"),
 )
+mqtt = FastMQTT(config=mqtt_config)
 
 
-def on_connect(client, userdata, flags, reason_code, properties):
-    print(f"Connected to EC2 MQTT Broker with result code {reason_code}")
+@mqtt.on_connect()
+def connect(client, flags, rc, properties):
+    print(f"Connected to MQTT Broker ({MQTT_HOST}:{MQTT_PORT}) with result code {rc}")
 
 
-client.on_connect = on_connect
-
-
-# Templates
-templates = Jinja2Templates(
-    directory=str(FRONTEND_DIR / "templates")
-)
-
-
-# Application lifespan
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
-    client.connect(MQTT_BROKER, MQTT_PORT, 60)
-    client.loop_start()
-
-    app.state.mqtt_client = client
-
-    load_alarms(client)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    start_mqtt()
+    await load_alarms()
     scheduler.start()
 
     print("Scheduler started")
@@ -71,15 +51,13 @@ async def lifespan(app: FastAPI):
     yield
 
     scheduler.shutdown(wait=False)
+    if mqtt.client.is_connected:
+        await mqtt.mqtt_shutdown()
 
-    client.loop_stop()
-    client.disconnect()
-
-    print("MQTT client stopped")
+    await engine.dispose()
 
 
-# Database
-Base.metadata.create_all(bind=engine)
+templates = Jinja2Templates(directory="../frontend/templates")
 
 
 # FastAPI application
@@ -118,30 +96,38 @@ app.include_router(alarm_router)
 
 # Exception handler
 @app.exception_handler(StarletteHTTPException)
-def general_http_exception_handler(
-    request: Request,
-    exception: StarletteHTTPException
-):
-
-    message = (
-        exception.detail
-        if exception.detail
-        else "An error occurred. Please check your request and try again"
-    )
-
+async def general_http_exception_handler(request:Request, exception: StarletteHTTPException):
+    
     if request.url.path.startswith("/api"):
-        return JSONResponse(
-            status_code=exception.status_code,
-            content={"detail": message}
+        return await http_exception_handler(request, exception)
+    message = (
+            exception.detail
+            if exception.detail
+            else "An error occurred. Please check your request and try again"
         )
 
     return templates.TemplateResponse(
         request,
         "pages/error.html",
         {
-            "status_code": exception.status_code,
-            "title": exception.status_code,
-            "message": exception.detail,
+            "status_code" : exception.status_code,
+            "title" : exception.status_code,
+            "message" : message,
         },
-        status_code=exception.status_code,
+        status_code = exception.status_code,
+    )
+    
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request:Request, exception:RequestValidationError):
+    if request.url.path.startswith("/api"):
+        return await request_validation_exception_handler(request, exception)
+    return templates.TemplateResponse(
+        request,
+        "pages/error.html",
+        {
+            "status_code" : status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "title" : status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "message" : "Invalid request. Please check your input and try again",
+        },
+        status_code = status.HTTP_422_UNPROCESSABLE_CONTENT,
     )

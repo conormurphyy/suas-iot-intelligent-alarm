@@ -232,120 +232,14 @@
         alarmTimeInput.focus();
     });
 
-    // Reset / Cancel button returns form to Create mode
-    form.addEventListener("reset", () => {
-        setTimeout(exitEditMode, 0);
-    });
-
-    // Create (POST) or Update (PUT) alarm
-    form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        clearError();
-
-        if (!alarmTimeInput.value) {
-            showError("Please select an alarm time.");
-            return;
-        }
-
-        const [hours, minutes] = alarmTimeInput.value.split(":").map(Number);
-        const alarmDate = new Date();
-        alarmDate.setHours(hours, minutes, 0, 0);
-        if (alarmDate <= new Date()) {
-            alarmDate.setDate(alarmDate.getDate() + 1);
-        }
-
-        const alarmId = alarmIdInput.value.trim();
-        const url = alarmId ? `/api/alarms/${alarmId}` : "/api/alarms/";
-        const method = alarmId ? "PUT" : "POST";
-
-        submitBtn.disabled = true;
-        try {
-            const response = await fetch(url, {
-                method: method,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    alarm_time: alarmDate.toISOString(),
-                    sound_file: soundFileInput.value,
-                    enabled: enabledInput.checked,
-                }),
-            });
-
-            if (response.ok) {
-                window.location.reload();
-                return;
-            }
-            const err = await response.json().catch(() => ({}));
-            showError(typeof err.detail === "string" ? err.detail : "Could not save alarm. Please try again.");
-        } catch (_) {
-            showError("Network error while saving alarm.");
-        } finally {
-            submitBtn.disabled = false;
-        }
-    });
-
-    // Populate form when "Edit" is clicked
-    document.querySelectorAll("[data-edit-alarm]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            clearError();
-            alarmIdInput.value = btn.dataset.id;
-            alarmTimeInput.value = (btn.dataset.time || "").slice(0, 5);
-            soundFileInput.value = btn.dataset.sound || "default_alarm.mp3";
-            enabledInput.checked = btn.dataset.enabled === "true";
-
-            formTitle.textContent = `Edit alarm #${btn.dataset.id}`;
-            formSubtitle.textContent = "Update the fields below or click Cancel.";
-            submitBtn.textContent = "Update alarm";
-            resetBtn.textContent = "Cancel";
-
-            document.getElementById("create-alarm").scrollIntoView({ behavior: "smooth", block: "nearest" });
-            alarmTimeInput.focus();
-        });
-    });
-
-    // Quick enable/disable toggle switch (PATCH)
-    document.querySelectorAll("[data-toggle-alarm]").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            const nextEnabled = btn.dataset.enabled !== "true";
-            btn.disabled = true;
-            try {
-                const response = await fetch(btn.dataset.url, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ enabled: nextEnabled }),
-                });
-                if (response.ok) {
-                    window.location.reload();
-                } else {
-                    showError("Could not update alarm status.");
-                }
-            } catch (_) {
-                showError("Network error while updating alarm.");
-            } finally {
-                btn.disabled = false;
-            }
-        });
-    });
-
-    // Open Delete Confirmation Modal
-    function openDeleteModal(url, label) {
-        pendingDeleteUrl = url;
-        deleteModalLabel.textContent = label || "selected";
-        deleteModal.style.display = "flex";
-        document.body.classList.add("modal-open");
-        requestAnimationFrame(() => deleteModal.classList.add("show"));
-        confirmDeleteBtn.focus();
+    if (response.status === 401) {
+        window.location.href = "/login";
+        return;
     }
-
-    function closeDeleteModal() {
-        pendingDeleteUrl = null;
-        deleteModal.classList.remove("show");
-        document.body.classList.remove("modal-open");
-        setTimeout(() => {
-            if (!deleteModal.classList.contains("show")) {
-                deleteModal.style.display = "none";
-            }
-        }, 180);
+    if (response.ok) {
+        window.location.reload();
+    } else {
+        alert("Could not save alarm.");
     }
 
     document.querySelectorAll("[data-delete-alarm]").forEach((btn) => {

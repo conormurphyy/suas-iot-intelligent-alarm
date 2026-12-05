@@ -13,7 +13,7 @@ class User(Base):
     date_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True),
                                                      default=lambda: datetime.now(UTC))
     image_file: Mapped[str | None] = mapped_column(String(200), nullable=True, default=None,)
-    password: Mapped[str] = mapped_column(String(200), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(200), nullable=False)
 
     alarm:Mapped[list[Alarm]] = relationship(back_populates="author", cascade="all, delete-orphan")
     
@@ -23,7 +23,7 @@ class User(Base):
     def image_path(self) -> str:
         if self.image_file:
             return f"/media/profile_pics/{self.image_file}"
-        return "/static/images/user.png"
+        return "/static/images/default.jpg"
 
 class Alarm(Base):
     __tablename__ = "alarm"
