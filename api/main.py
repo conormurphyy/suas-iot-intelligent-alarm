@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 
 from fastapi import FastAPI, Request, status
 from fastapi.exception_handlers import (
@@ -8,6 +10,7 @@ from fastapi.exception_handlers import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fastapi_mqtt import FastMQTT, MQTTConfig
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import api.models 
@@ -17,7 +20,22 @@ from api.routes.pages import router as pages_router
 from api.routes.readings import router as readings_router
 from api.routes.users import router as users_router
 from api.services.alarm_scheduler import load_alarms, scheduler
-from api.services.mqtt_client import start_mqtt, stop_mqtt
+
+MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+
+mqtt_config = MQTTConfig(
+    host=MQTT_HOST,
+    port=MQTT_PORT,
+    username=os.getenv("MQTT_USERNAME"),
+    password=os.getenv("MQTT_PASSWORD"),
+)
+mqtt = FastMQTT(config=mqtt_config)
+
+
+@mqtt.on_connect()
+def connect(client, flags, rc, properties):
+    print(f"Connected to MQTT Broker ({MQTT_HOST}:{MQTT_PORT}) with result code {rc}")
 
 
 @asynccontextmanager
@@ -33,25 +51,50 @@ async def lifespan(app: FastAPI):
     yield
 
     scheduler.shutdown(wait=False)
-    stop_mqtt()
+    if mqtt.client.is_connected:
+        await mqtt.mqtt_shutdown()
 
     await engine.dispose()
 
 
 templates = Jinja2Templates(directory="../frontend/templates")
 
-app = FastAPI(title="Suas IoT Intelligent Alarm API", lifespan=lifespan)
 
-app.mount("/media", StaticFiles(directory="../frontend/media"), name="media")
-app.mount("/static", StaticFiles(directory="../frontend/static"), name="static")
-app.mount("/templates", StaticFiles(directory="../frontend/templates"), name="templates")
+# FastAPI application
+app = FastAPI(
+    title="Suas IoT Intelligent Alarm API",
+    lifespan=lifespan
+)
 
+
+# Static files
+app.mount(
+    "/media",
+    StaticFiles(directory=str(FRONTEND_DIR / "media")),
+    name="media"
+)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=str(FRONTEND_DIR / "static")),
+    name="static"
+)
+
+app.mount(
+    "/templates",
+    StaticFiles(directory=str(FRONTEND_DIR / "templates")),
+    name="templates"
+)
+
+
+# Routers
 app.include_router(pages_router)
 app.include_router(users_router)
 app.include_router(readings_router)
 app.include_router(alarm_router)
 
 
+# Exception handler
 @app.exception_handler(StarletteHTTPException)
 async def general_http_exception_handler(request:Request, exception: StarletteHTTPException):
     
@@ -62,6 +105,7 @@ async def general_http_exception_handler(request:Request, exception: StarletteHT
             if exception.detail
             else "An error occurred. Please check your request and try again"
         )
+
     return templates.TemplateResponse(
         request,
         "pages/error.html",

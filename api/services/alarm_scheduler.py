@@ -53,7 +53,7 @@ def schedule_alarm(alarm: Alarm):
     scheduler.add_job(
         trigger_alarm,
         trigger=DateTrigger(run_date=alarm_time),
-        args=[alarm.id],
+        args=[alarm.id, mqtt],
         id=job_id,
         replace_existing=True,
     )
@@ -76,6 +76,6 @@ async def load_alarms():
         alarms = result.scalars().all()
 
         for alarm in alarms:
-            schedule_alarm(alarm)
+            schedule_alarm(alarm, mqtt)
 
     print("Existing alarms loaded")
