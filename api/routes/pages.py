@@ -15,7 +15,8 @@ from api.database import get_db
 
 router = APIRouter()
 
-templates = Jinja2Templates(directory="../frontend/templates")
+FRONTEND_DIR = Path("frontend") if Path("frontend").exists() else Path("../frontend")
+templates = Jinja2Templates(directory=str(FRONTEND_DIR / "templates"))
 
 
 @router.get("/", include_in_schema=False, name="home")
