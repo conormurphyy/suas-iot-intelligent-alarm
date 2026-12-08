@@ -44,8 +44,7 @@
 - **User Authentication & Profiles:** Registration, login, logout, profile updates, and password changes secured with `pwdlib` (Argon2) password hashing and `PyJWT` tokens (`HttpOnly` cookies + OAuth2 `/api/users/token` endpoint).
 - **Alarm Management Dashboard:** Overview dashboard with live clock, active alarm counts, next scheduled alarm card, and full CRUD alarm scheduling UI.
 - **Cloud-to-Edge MQTT Messaging:** Authenticated Eclipse Mosquitto broker decoupling the AWS cloud backend from the local Raspberry Pi hardware.
-- **Physical Pressure-Mat Enforcement:** `gpiozero` hardware loop monitoring bed occupancy in real time.
-- **Automated Database Backups:** Rolling SQLite backup script (`scripts/backup_database.py`) with 14-day retention.
+- **Physical Pressure-Mat Enforcement & 10-Minute Re-Trigger:** `gpiozero` hardware loop sounds the buzzer until the user steps off the mat, then monitors the mat for 10 minutes (`RETRIGGER_SECONDS=600`) to re-activate the alarm if they climb back into bed.
 
 ---
 
@@ -105,8 +104,6 @@ suas-iot-intelligent-alarm/
 │   └── alarm_controller.py      # Local alarm controller helper
 ├── mosquitto/
 │   └── config/mosquitto.conf    # Mosquitto broker listener & authentication config
-├── scripts/
-│   └── backup_database.py       # Automated SQLite backup script (14-day retention)
 ├── Dockerfile                   # FastAPI container build using uv
 └── docker-compose.yml           # Multi-container stack (FastAPI API + Mosquitto)
 ```
@@ -170,7 +167,6 @@ python3 hardware/main.py
 
 ## Potential Future Enhancements
 
-- **Return-to-Bed Re-Trigger Window:** Keep monitoring the pressure mat for a configurable grace window after the alarm stops so the buzzer re-activates if the user gets back into bed.
 - **Sleep Habit Logging:** Publish in-bed and out-of-bed timestamps from the Raspberry Pi over MQTT to populate historical sleep insights.
 - **Custom Alarm Audio:** Play custom MP3 alarm tones through a speaker via `hardware/alarm_audio.py`.
 - **Automated Smart Blinds:** Trigger a secondary wireless stepper-motor unit when the alarm fires to open bedroom blinds and expose the user to natural daylight.
