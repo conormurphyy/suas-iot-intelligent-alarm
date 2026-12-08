@@ -131,7 +131,7 @@ async def profile(request: Request, db: Annotated[AsyncSession, Depends(get_db)]
     )
 
 
-@router.post("/profile", include_in_schema=False)
+@router.post("/profile", include_in_schema=False, name="profile_update")
 async def update_profile(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -189,7 +189,7 @@ async def update_profile(
     )
 
 
-@router.post("/profile/password", include_in_schema=False)
+@router.post("/profile/password", include_in_schema=False, name="profile_password")
 async def update_profile_password(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
