@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -10,54 +11,45 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-import api.models
+from api import models
+from api.config import FRONTEND_DIR
 from api.database import Base, engine
-from api.routes.alarm import router as alarm_router
-from api.routes.pages import router as pages_router
-from api.routes.readings import router as readings_router
-from api.routes.users import router as users_router
-from api.services.alarm_scheduler import MQTT_HOST, MQTT_PORT, load_alarms, mqtt, scheduler
-
-
-@mqtt.on_connect()
-def connect(client, flags, rc, properties):
-    print(f"Connected to MQTT Broker ({MQTT_HOST}:{MQTT_PORT}) with result code {rc}")
+from api.routes import alarm, pages, readings, users
+from api.services.alarm_scheduler import alarm_check_loop
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    await mqtt.mqtt_startup()
-    await load_alarms()
-    scheduler.start()
 
-    print("Scheduler started")
+    scheduler_task = asyncio.create_task(alarm_check_loop())
+    print("Alarm scheduler started")
 
     yield
 
-    scheduler.shutdown(wait=False)
-    if mqtt.client.is_connected:
-        await mqtt.mqtt_shutdown()
+    scheduler_task.cancel()
+    try:
+        await scheduler_task
+    except asyncio.CancelledError:
+        pass
 
     await engine.dispose()
 
-
-templates = Jinja2Templates(directory="../frontend/templates")
 
 app = FastAPI(
     title="Suas IoT Intelligent Alarm API",
     lifespan=lifespan,
 )
 
-app.mount("/media", StaticFiles(directory="../frontend/media"), name="media")
-app.mount("/static", StaticFiles(directory="../frontend/static"), name="static")
-app.mount("/templates", StaticFiles(directory="../frontend/templates"), name="templates")
+app.mount("/media", StaticFiles(directory=str(FRONTEND_DIR / "media")), name="media")
+app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(FRONTEND_DIR / "templates"))
 
-app.include_router(pages_router)
-app.include_router(users_router)
-app.include_router(readings_router)
-app.include_router(alarm_router)
+app.include_router(users.router, prefix="/api/users", tags=["users"])
+app.include_router(readings.router, prefix="/api/readings", tags=["readings"])
+app.include_router(alarm.router, prefix="/api/alarms", tags=["alarms"])
+app.include_router(pages.router)
 
 
 @app.exception_handler(StarletteHTTPException)

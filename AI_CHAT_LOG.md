@@ -22,6 +22,7 @@ Cline sessions used model **DeepSeek V4 Pro** (DeepSeek provider).
 | 2026-12-05 | Antigravity (Gemini) | Completed async FastAPI + `pwdlib` refactor following the `iot_sd3a_26/fast_api_intro` layout: added `pwdlib[argon2]`, switched `database.py` to `sqlite+aiosqlite`, converted `alarm_scheduler.py` to `AsyncIOScheduler`, fixed async CRUD/auth in `auth.py`, `users.py`, `alarm.py`, `readings.py`, and wired HTML auth/profile/schedule flows in `pages.py` | FastAPI_Dev |
 | 2026-11-26 | Antigravity (Gemini) | Fixed spacing, grid alignment and navigation styling across `main.html`, `index.html`, `schedule.html`, `profile.html` and `error.html` using only existing Gentelella CSS classes; wired Add, Edit, Enable/Disable toggle and a Delete confirmation modal on `/schedule` | FastAPI_Dev |
 | 2026-12-02 | Antigravity (Gemini) | Removed unused `api/services/mqtt_client.py` and switched FastAPI MQTT integration in `api/main.py` and `api/services/alarm_scheduler.py` to `fastapi-mqtt` (`FastMQTT` + `MQTTConfig` + `AsyncIOScheduler`) to match lecturer's `sd3a_iot_26_aws` repository | FastAPI_Dev |
+| 2026-12-05 | Antigravity (Gemini) | Added a 10-minute (`RETRIGGER_SECONDS=600`) return-to-bed re-trigger window in `hardware/main.py` so the buzzer re-activates if pressure is detected again within 10 minutes of getting out of bed | FastAPI_Dev |
 | Not recorded | ChatGPT | https://chatgpt.com/share/6af35913-d410-83ed-a8f1-b7621ba5dc3d | — |
 
 ## Declaration
