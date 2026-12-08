@@ -8,16 +8,17 @@ engine = create_async_engine(
     connect_args={"check_same_thread":False}
 )
 
-SessionLocal = async_sessionmaker(
+AsyncSessionLocal = async_sessionmaker(
     engine,
     class_=AsyncSession,
-    expire_on_commit=False
-    )
+    expire_on_commit=False,
+)
+
 
 class Base(DeclarativeBase):
     pass
 
 
 async def get_db():
-    async with SessionLocal() as db:
-        yield db
+    async with AsyncSessionLocal() as session:
+        yield session

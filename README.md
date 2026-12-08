@@ -18,7 +18,7 @@
 |  Web Browser /    | -------------------> |  AWS EC2 (Docker Compose)              |
 |  Mobile PWA       |                      |  - Nginx + Cloudflare (suas.tech)      |
 +-------------------+                      |  - FastAPI + Jinja2 Web App            |
-                                           |  - SQLite Database + APScheduler       |
+                                           |  - SQLite Database + Asyncio Loop      |
                                            |  - Eclipse Mosquitto MQTT Broker :1883 |
                                            +-------------------+--------------------+
                                                                |
@@ -33,8 +33,8 @@
 ```
 
 1. **Schedule:** A logged-in user creates, edits, or deletes alarms from the `/schedule` web interface.
-2. **Persist & Queue:** FastAPI stores alarms in SQLite via SQLAlchemy and registers jobs in `APScheduler` (reloading active alarms automatically on server startup).
-3. **Trigger:** At the scheduled time, `APScheduler` publishes `"on"` to the `alarm/trigger` MQTT topic via Eclipse Mosquitto.
+2. **Persist:** FastAPI stores alarms in SQLite via async SQLAlchemy.
+3. **Trigger:** A background `asyncio` loop checks SQLite every 5 seconds for due enabled alarms, disables them, and publishes `"on"` to the `alarm/trigger` MQTT topic via `FastMQTT` and Eclipse Mosquitto.
 4. **Enforce Wake-Up:** The Raspberry Pi receives the `alarm/trigger` message, sounds the PWM buzzer while the pressure mat switch is closed (user in bed), and stops the alarm once pressure is released (user out of bed).
 
 ---
@@ -44,8 +44,7 @@
 - **User Authentication & Profiles:** Registration, login, logout, profile updates, and password changes secured with `pwdlib` (Argon2) password hashing and `PyJWT` tokens (`HttpOnly` cookies + OAuth2 `/api/users/token` endpoint).
 - **Alarm Management Dashboard:** Overview dashboard with live clock, active alarm counts, next scheduled alarm card, and full CRUD alarm scheduling UI.
 - **Cloud-to-Edge MQTT Messaging:** Authenticated Eclipse Mosquitto broker decoupling the AWS cloud backend from the local Raspberry Pi hardware.
-- **Physical Pressure-Mat Enforcement:** `gpiozero` hardware loop monitoring bed occupancy in real time.
-- **Automated Database Backups:** Rolling SQLite backup script (`scripts/backup_database.py`) with 14-day retention.
+- **Physical Pressure-Mat Enforcement:** `gpiozero` hardware loop sounds the buzzer continuously while pressure is detected on the mat and stops the alarm once the user steps out of bed.
 
 ---
 
@@ -53,7 +52,7 @@
 
 | Layer | Technology |
 | :--- | :--- |
-| **Backend** | Python 3.14, FastAPI, Uvicorn, APScheduler, Pydantic Settings |
+| **Backend** | Python 3.14, FastAPI, Uvicorn, FastAPI-MQTT, Pydantic Settings |
 | **Frontend** | Server-rendered HTML5, Jinja2 Templates, Gentelella v4 CSS/JS |
 | **Database** | SQLite (`aiosqlite`) with SQLAlchemy Async ORM |
 | **Authentication** | PyJWT (`HS256`) & `pwdlib` (Argon2) |
@@ -80,13 +79,12 @@
 suas-iot-intelligent-alarm/
 ├── api/
 │   ├── routes/
-│   │   ├── alarm.py             # /api/alarms CRUD endpoints + scheduler hooks
+│   │   ├── alarm.py             # /api/alarms CRUD endpoints
 │   │   ├── pages.py             # Jinja2 HTML routes (overview, schedule, profile, auth)
 │   │   ├── readings.py          # /api/readings endpoints for sensor records
 │   │   └── users.py             # /api/users CRUD + OAuth2 /token and /me endpoints
 │   ├── services/
-│   │   ├── alarm_scheduler.py   # APScheduler job management & alarm trigger
-│   │   └── mqtt_client.py       # FastAPI MQTT client publishing to alarm/trigger
+│   │   └── alarm_scheduler.py   # 5-second asyncio alarm check loop & FastMQTT publisher
 │   ├── auth.py                  # pwdlib Argon2 hashing & JWT creation/verification
 │   ├── config.py                # Environment settings (SECRET_KEY, token expiry)
 │   ├── database.py              # SQLite engine & SQLAlchemy session dependency
@@ -105,8 +103,6 @@ suas-iot-intelligent-alarm/
 │   └── alarm_controller.py      # Local alarm controller helper
 ├── mosquitto/
 │   └── config/mosquitto.conf    # Mosquitto broker listener & authentication config
-├── scripts/
-│   └── backup_database.py       # Automated SQLite backup script (14-day retention)
 ├── Dockerfile                   # FastAPI container build using uv
 └── docker-compose.yml           # Multi-container stack (FastAPI API + Mosquitto)
 ```
@@ -170,7 +166,6 @@ python3 hardware/main.py
 
 ## Potential Future Enhancements
 
-- **Return-to-Bed Re-Trigger Window:** Keep monitoring the pressure mat for a configurable grace window after the alarm stops so the buzzer re-activates if the user gets back into bed.
 - **Sleep Habit Logging:** Publish in-bed and out-of-bed timestamps from the Raspberry Pi over MQTT to populate historical sleep insights.
 - **Custom Alarm Audio:** Play custom MP3 alarm tones through a speaker via `hardware/alarm_audio.py`.
 - **Automated Smart Blinds:** Trigger a secondary wireless stepper-motor unit when the alarm fires to open bedroom blinds and expose the user to natural daylight.

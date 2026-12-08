@@ -7,17 +7,26 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from api import models
 from api.auth import CurrentUser, create_access_token, hash_password, verify_password
 from api.config import settings
 from api.database import get_db
-from api.schemas import Token, UserCreate, UserPrivate, UserPublic, UserUpdate
+from api.schemas import (
+    AlarmResponse,
+    PressureMatReadingResponse,
+    Token,
+    UserCreate,
+    UserPrivate,
+    UserPublic,
+    UserUpdate,
+)
 
-router = APIRouter(prefix="/api/users", tags=["Users"])
+router = APIRouter()
 
 
-@router.post("/", response_model=UserPrivate, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=UserPrivate, status_code=status.HTTP_201_CREATED)
 async def create_user(user: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
     result = await db.execute(
         select(models.User).where(func.lower(models.User.username) == user.username.lower())
@@ -77,8 +86,14 @@ async def login_for_access_token(
 
 
 @router.get("/me", response_model=UserPrivate)
-async def read_current_user(current_user: CurrentUser):
+async def get_current_user(current_user: CurrentUser):
     return current_user
+
+
+@router.get("", response_model=list[UserPublic])
+async def get_all_users(db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(select(models.User))
+    return result.scalars().all()
 
 
 @router.get("/{user_id}", response_model=UserPublic)
@@ -89,17 +104,43 @@ async def get_user(user_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
         return user
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"User with id {user_id} not found",
+        detail="User not found",
     )
 
 
-@router.get("/", response_model=list[UserPublic])
-async def get_all_users(db: Annotated[AsyncSession, Depends(get_db)]):
-    result = await db.execute(select(models.User))
+@router.get("/{user_id}/readings", response_model=list[PressureMatReadingResponse])
+async def get_user_readings(user_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(select(models.User).where(models.User.id == user_id))
+    user = result.scalars().first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    result = await db.execute(
+        select(models.PressureMatReading)
+        .options(selectinload(models.PressureMatReading.author))
+        .where(models.PressureMatReading.user_id == user_id)
+        .order_by(models.PressureMatReading.date_timestamp.desc())
+    )
     return result.scalars().all()
 
 
-@router.put("/{user_id}", response_model=UserPrivate)
+@router.get("/{user_id}/alarms", response_model=list[AlarmResponse])
+async def get_user_alarms(user_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(select(models.User).where(models.User.id == user_id))
+    user = result.scalars().first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    result = await db.execute(
+        select(models.Alarm)
+        .options(selectinload(models.Alarm.author))
+        .where(models.Alarm.user_id == user_id)
+        .order_by(models.Alarm.date_timestamp.desc())
+    )
+    return result.scalars().all()
+
+
+@router.patch("/{user_id}", response_model=UserPrivate)
 async def update_user(
     user_id: int,
     user_update: UserUpdate,
@@ -110,6 +151,7 @@ async def update_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to update this user",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     result = await db.execute(select(models.User).where(models.User.id == user_id))
@@ -151,8 +193,8 @@ async def update_user(
     return user
 
 
-@router.patch("/{user_id}", response_model=UserPrivate)
-async def update_user_partial(
+@router.put("/{user_id}", response_model=UserPrivate)
+async def update_user_full(
     user_id: int,
     user_update: UserUpdate,
     current_user: CurrentUser,
@@ -171,6 +213,7 @@ async def delete_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to delete this user",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     result = await db.execute(select(models.User).where(models.User.id == user_id))
@@ -178,7 +221,7 @@ async def delete_user(
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with id {user_id} not found",
+            detail="User not found",
         )
     await db.delete(user)
     await db.commit()

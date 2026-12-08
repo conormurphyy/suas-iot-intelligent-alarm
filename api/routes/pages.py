@@ -9,23 +9,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from api import models
-from api.auth import OptionalUser, create_access_token, hash_password, verify_password
+from api.auth import create_access_token, hash_password, verify_access_token, verify_password
 from api.config import settings
 from api.database import get_db
 
 router = APIRouter()
 
-FRONTEND_DIR = Path("frontend") if Path("frontend").exists() else Path("../frontend")
-templates = Jinja2Templates(directory=str(FRONTEND_DIR / "templates"))
+templates = Jinja2Templates(directory="../frontend/templates")
+
+
+async def _get_logged_in_user(request: Request, db: AsyncSession) -> models.User | None:
+    token = request.cookies.get("access_token")
+    user_id = verify_access_token(token) if token else None
+    if not user_id or not user_id.isdigit():
+        return None
+    result = await db.execute(select(models.User).where(models.User.id == int(user_id)))
+    return result.scalars().first()
 
 
 @router.get("/", include_in_schema=False, name="home")
 @router.get("/overview", include_in_schema=False, name="overview")
 async def overview(
     request: Request,
-    current_user: OptionalUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    current_user = await _get_logged_in_user(request, db)
     if not current_user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -64,9 +72,9 @@ async def overview(
 @router.get("/schedule", include_in_schema=False, name="schedule")
 async def schedule(
     request: Request,
-    current_user: OptionalUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    current_user = await _get_logged_in_user(request, db)
     if not current_user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -88,9 +96,9 @@ async def schedule(
 async def user_alarms_page(
     request: Request,
     user_id: int,
-    current_user: OptionalUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    current_user = await _get_logged_in_user(request, db)
     result = await db.execute(select(models.User).where(models.User.id == user_id))
     user = result.scalars().first()
     if not user:
@@ -111,7 +119,8 @@ async def user_alarms_page(
 
 
 @router.get("/profile", include_in_schema=False, name="profile")
-async def profile(request: Request, current_user: OptionalUser):
+async def profile(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    current_user = await _get_logged_in_user(request, db)
     if not current_user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -125,11 +134,11 @@ async def profile(request: Request, current_user: OptionalUser):
 @router.post("/profile", include_in_schema=False)
 async def update_profile(
     request: Request,
-    current_user: OptionalUser,
     db: Annotated[AsyncSession, Depends(get_db)],
     username: Annotated[str, Form()] = "",
     email: Annotated[str, Form()] = "",
 ):
+    current_user = await _get_logged_in_user(request, db)
     if not current_user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -183,12 +192,12 @@ async def update_profile(
 @router.post("/profile/password", include_in_schema=False)
 async def update_profile_password(
     request: Request,
-    current_user: OptionalUser,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_password: Annotated[str, Form()] = "",
     new_password: Annotated[str, Form()] = "",
     confirm_password: Annotated[str, Form()] = "",
 ):
+    current_user = await _get_logged_in_user(request, db)
     if not current_user:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -236,7 +245,8 @@ async def time(request: Request):
 
 
 @router.get("/login", include_in_schema=False, name="login")
-async def login(request: Request, current_user: OptionalUser):
+async def login(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    current_user = await _get_logged_in_user(request, db)
     if current_user:
         return RedirectResponse(url="/overview", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -291,7 +301,8 @@ async def login_submit(
 
 
 @router.get("/register", include_in_schema=False, name="register")
-async def register(request: Request, current_user: OptionalUser):
+async def register(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    current_user = await _get_logged_in_user(request, db)
     if current_user:
         return RedirectResponse(url="/overview", status_code=status.HTTP_303_SEE_OTHER)
 

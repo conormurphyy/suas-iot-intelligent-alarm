@@ -5,7 +5,7 @@ import paho.mqtt.client as mqtt
 from gpiozero import Button, PWMOutputDevice
 
 # Configuration
-EC2_MQTT_BROKER = os.getenv("MQTT_HOST", "34.253.194.201")
+EC2_MQTT_BROKER = os.getenv("MQTT_HOST", "54.194.235.236")
 MQTT_USERNAME = os.getenv("MQTT_USERNAME")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
 PRESSURE_MAT_PIN = 26
@@ -23,7 +23,7 @@ def beep(buzzer):
 
 
 def on_connect(client, userdata, flags, rc, properties):
-    print(f"Connect to EC2 MQTT Broker with result code {rc}")
+    print(f"Connected to EC2 MQTT Broker with result code {rc}")
     client.subscribe("alarm/trigger")
 
 
@@ -54,9 +54,9 @@ def main():
                 # User still in bed - keep sounding
                 beep(buzzer)
             elif alarm_active:
-                # User got out of bed - stop the alarm
+                # User got out of bed - stop alarm
                 alarm_active = False
-                print("User out of bed - alarm off")
+                print("User out of bed - alarm stopped")
             else:
                 time.sleep(0.1)
     except KeyboardInterrupt:
