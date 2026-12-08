@@ -11,7 +11,6 @@ from api.models import Alarm
 MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 ALARM_TOPIC = "alarm/trigger"
-CHECK_INTERVAL_SECONDS = 5
 
 mqtt_config = MQTTConfig(
     host=MQTT_HOST,
@@ -61,4 +60,4 @@ async def alarm_check_loop() -> None:
         except Exception as exc:
             print(f"Error checking alarms: {exc}")
 
-        await asyncio.sleep(CHECK_INTERVAL_SECONDS)
+        await asyncio.sleep(5)

@@ -11,10 +11,8 @@ MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
 PRESSURE_MAT_PIN = 26
 BUZZER_PIN = 18
 BUZZER_FREQ = 2000
-RETRIGGER_SECONDS = int(os.getenv("RETRIGGER_SECONDS", "600"))
 
 alarm_active = False
-retrigger_until = 0.0
 
 
 def beep(buzzer):
@@ -25,22 +23,20 @@ def beep(buzzer):
 
 
 def on_connect(client, userdata, flags, rc, properties):
-    print(f"Connect to EC2 MQTT Broker with result code {rc}")
+    print(f"Connected to EC2 MQTT Broker with result code {rc}")
     client.subscribe("alarm/trigger")
 
 
 def on_message(client, userdata, msg):
-    global alarm_active, retrigger_until
+    global alarm_active
     if msg.topic == "alarm/trigger":
         payload = msg.payload.decode()
         alarm_active = (payload == "on")
-        if alarm_active:
-            retrigger_until = 0.0
         print(f"Alarm set to {alarm_active}")
 
 
 def main():
-    global alarm_active, retrigger_until
+    global alarm_active
 
     pressure_mat = Button(PRESSURE_MAT_PIN, pull_up=True)
     buzzer = PWMOutputDevice(BUZZER_PIN, frequency=BUZZER_FREQ)
@@ -58,14 +54,9 @@ def main():
                 # User still in bed - keep sounding
                 beep(buzzer)
             elif alarm_active:
-                # User got out of bed - stop buzzer and start 10-minute watch window
+                # User got out of bed - stop alarm
                 alarm_active = False
-                retrigger_until = time.time() + RETRIGGER_SECONDS
-                print(f"User out of bed - watching mat for {RETRIGGER_SECONDS}s")
-            elif time.time() < retrigger_until and pressure_mat.is_pressed:
-                # User got back into bed within 10 minutes - re-trigger alarm
-                alarm_active = True
-                print("User back in bed - alarm re-triggered!")
+                print("User out of bed - alarm stopped")
             else:
                 time.sleep(0.1)
     except KeyboardInterrupt:
