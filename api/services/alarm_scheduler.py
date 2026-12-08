@@ -2,7 +2,7 @@ import asyncio
 import os
 from datetime import UTC, datetime
 
-from paho.mqtt import publish
+from fastapi_mqtt import FastMQTT, MQTTConfig
 from sqlalchemy import select
 
 from api.database import AsyncSessionLocal
@@ -10,10 +10,16 @@ from api.models import Alarm
 
 MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
-MQTT_USERNAME = os.getenv("MQTT_USERNAME")
-MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
 ALARM_TOPIC = "alarm/trigger"
 CHECK_INTERVAL_SECONDS = 5
+
+mqtt_config = MQTTConfig(
+    host=MQTT_HOST,
+    port=MQTT_PORT,
+    username=os.getenv("MQTT_USERNAME"),
+    password=os.getenv("MQTT_PASSWORD"),
+)
+mqtt = FastMQTT(config=mqtt_config)
 
 
 def _to_utc(dt: datetime) -> datetime:
@@ -21,18 +27,6 @@ def _to_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
-
-
-def publish_alarm_trigger() -> None:
-    """Publish an alarm trigger message to the MQTT broker using paho-mqtt."""
-    auth = {"username": MQTT_USERNAME, "password": MQTT_PASSWORD} if MQTT_USERNAME else None
-    publish.single(
-        ALARM_TOPIC,
-        payload="on",
-        hostname=MQTT_HOST,
-        port=MQTT_PORT,
-        auth=auth,
-    )
 
 
 async def check_due_alarms() -> None:
@@ -54,10 +48,7 @@ async def check_due_alarms() -> None:
 
     for alarm_id in due_alarm_ids:
         print(f"Alarm {alarm_id} triggered!")
-        try:
-            await asyncio.to_thread(publish_alarm_trigger)
-        except Exception as exc:
-            print(f"Failed to publish MQTT trigger for alarm {alarm_id}: {exc}")
+        mqtt.publish(ALARM_TOPIC, "on")
 
 
 async def alarm_check_loop() -> None:
@@ -71,4 +62,3 @@ async def alarm_check_loop() -> None:
             print(f"Error checking alarms: {exc}")
 
         await asyncio.sleep(CHECK_INTERVAL_SECONDS)
- 

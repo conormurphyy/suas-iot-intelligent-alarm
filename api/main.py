@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, status
 from fastapi.exception_handlers import (
@@ -12,16 +13,24 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import models
-from api.config import FRONTEND_DIR
 from api.database import Base, engine
 from api.routes import alarm, pages, readings, users
-from api.services.alarm_scheduler import alarm_check_loop
+from api.services.alarm_scheduler import MQTT_HOST, MQTT_PORT, alarm_check_loop, mqtt
+
+_repo_frontend = Path(__file__).resolve().parent.parent / "frontend"
+FRONTEND_DIR = _repo_frontend if _repo_frontend.exists() else Path("/frontend")
+
+
+@mqtt.on_connect()
+def connect(client, flags, rc, properties):
+    print(f"Connected to MQTT Broker ({MQTT_HOST}:{MQTT_PORT}) with result code {rc}")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    await mqtt.mqtt_startup()
 
     scheduler_task = asyncio.create_task(alarm_check_loop())
     print("Alarm scheduler started")
@@ -33,6 +42,9 @@ async def lifespan(_app: FastAPI):
         await scheduler_task
     except asyncio.CancelledError:
         pass
+
+    if mqtt.client.is_connected:
+        await mqtt.mqtt_shutdown()
 
     await engine.dispose()
 
